@@ -1,0 +1,2 @@
+00:43:24.824 [main] INFO  c.e.lifecycle.AppLifecycleListener - Application starting — launching Kafka consumer
+00:43:24.902 [kafka-consumer-main] INFO  c.e.kafka.EventConsumer - EventConsumer started, subscribed to topic 'event-jobs'

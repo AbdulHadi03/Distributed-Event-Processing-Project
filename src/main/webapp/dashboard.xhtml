@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:h="http://xmlns.jcp.org/jsf/html"
+      xmlns:f="http://xmlns.jcp.org/jsf/core"
+      xmlns:c="http://xmlns.jcp.org/jsp/jstl/core"
+      xmlns:fn="http://xmlns.jcp.org/jsp/jstl/functions">
+<h:head>
+    <title>Event Processor Dashboard</title>
+    <meta http-equiv="refresh" content="10"/>
+    <link rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"/>
+    <style>
+        body { background: #f0f2f5; }
+        .stat-card { border-left: 4px solid; }
+        .stat-queued     { border-color: #6c757d; }
+        .stat-processing { border-color: #0d6efd; }
+        .stat-retrying   { border-color: #fd7e14; }
+        .stat-completed  { border-color: #198754; }
+        .stat-failed     { border-color: #dc3545; }
+        .badge-QUEUED     { background-color: #6c757d; }
+        .badge-PROCESSING { background-color: #0d6efd; }
+        .badge-RETRYING   { background-color: #fd7e14; }
+        .badge-COMPLETED  { background-color: #198754; }
+        .badge-FAILED     { background-color: #dc3545; }
+        .table-sm td, .table-sm th { font-size: 0.85rem; }
+    </style>
+</h:head>
+<h:body>
+<div class="container-fluid py-4">
+
+    <div class="row mb-4 align-items-center">
+        <div class="col">
+            <h2 class="fw-bold mb-0">&#128260; Distributed Event Processor</h2>
+            <small class="text-muted">Auto-refreshes every 10 s</small>
+        </div>
+        <div class="col-auto">
+            <span class="badge bg-secondary">Total jobs: #{dashboardBean.totalCount}</span>
+        </div>
+    </div>
+
+    <!-- ===== Status stat cards ===== -->
+    <div class="row g-3 mb-4">
+        <c:forEach items="#{dashboardBean.statusCounts}" var="entry">
+            <div class="col-6 col-md-2">
+                <div class="card stat-card stat-#{entry.key} p-3 h-100">
+                    <div class="fw-semibold text-uppercase" style="font-size:0.75rem;">#{entry.key}</div>
+                    <div class="fs-3 fw-bold">#{entry.value}</div>
+                </div>
+            </div>
+        </c:forEach>
+    </div>
+
+    <div class="row g-3">
+
+        <!-- ===== Submit Job Form ===== -->
+        <div class="col-md-4">
+            <div class="card shadow-sm">
+                <div class="card-header fw-semibold">Submit New Job</div>
+                <div class="card-body">
+                    <h:form id="submitForm">
+                        <h:messages globalOnly="true" styleClass="alert alert-info" layout="list"/>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Tenant ID</label>
+                            <h:inputText value="#{dashboardBean.tenantId}"
+                                         styleClass="form-control"
+                                         placeholder="e.g. tenant-A"/>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Event Type</label>
+                            <h:selectOneMenu value="#{dashboardBean.eventType}"
+                                             styleClass="form-select">
+                                <c:forEach items="#{dashboardBean.eventTypes}" var="et">
+                                    <f:selectItem itemValue="#{et}" itemLabel="#{et}"/>
+                                </c:forEach>
+                            </h:selectOneMenu>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col">
+                                <label class="form-label fw-semibold">Payload key</label>
+                                <h:inputText value="#{dashboardBean.payloadKey}"
+                                             styleClass="form-control"
+                                             placeholder="key"/>
+                            </div>
+                            <div class="col">
+                                <label class="form-label fw-semibold">Payload value</label>
+                                <h:inputText value="#{dashboardBean.payloadVal}"
+                                             styleClass="form-control"
+                                             placeholder="value"/>
+                            </div>
+                        </div>
+
+                        <h:commandButton value="Enqueue Job"
+                                         action="#{dashboardBean.submitJob}"
+                                         styleClass="btn btn-primary w-100"/>
+                    </h:form>
+                </div>
+            </div>
+
+            <!-- Per-tenant breakdown -->
+            <div class="card shadow-sm mt-3">
+                <div class="card-header fw-semibold">Jobs per Tenant</div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-striped mb-0">
+                        <thead><tr><th>Tenant</th><th>Count</th></tr></thead>
+                        <tbody>
+                        <c:forEach items="#{dashboardBean.tenantCounts}" var="t">
+                            <tr><td>#{t.key}</td><td>#{t.value}</td></tr>
+                        </c:forEach>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== Job Table ===== -->
+        <div class="col-md-8">
+            <div class="card shadow-sm">
+                <div class="card-header d-flex align-items-center justify-content-between">
+                    <span class="fw-semibold">Job Log</span>
+                    <h:form id="filterForm" style="display:flex;gap:.5rem;margin:0">
+                        <h:inputText value="#{dashboardBean.filterTenant}"
+                                     styleClass="form-control form-control-sm"
+                                     placeholder="Filter by tenant..."/>
+                        <h:commandButton value="Filter"
+                                         styleClass="btn btn-sm btn-outline-secondary"/>
+                        <h:commandButton value="Clear"
+                                         styleClass="btn btn-sm btn-outline-danger"
+                                         action="#{dashboardBean.setFilterTenant(null)}"/>
+                    </h:form>
+                </div>
+                <div class="card-body p-0" style="max-height:600px;overflow-y:auto;">
+                    <table class="table table-sm table-hover mb-0">
+                        <thead class="table-dark sticky-top">
+                        <tr>
+                            <th>Event ID</th>
+                            <th>Tenant</th>
+                            <th>Type</th>
+                            <th>Status</th>
+                            <th>Retries</th>
+                            <th>Created</th>
+                            <th>Error</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <c:forEach items="#{dashboardBean.jobs}" var="job">
+                            <tr>
+                                <td style="font-family:monospace;font-size:0.75rem;">
+                                    #{fn:substring(job.eventId, 0, 8)}...
+                                </td>
+                                <td><span class="badge bg-secondary">#{job.tenantId}</span></td>
+                                <td>#{job.eventType}</td>
+                                <td>
+                                    <span class="badge badge-#{job.status}">#{job.status}</span>
+                                </td>
+                                <td>#{job.retryCount}</td>
+                                <td style="white-space:nowrap;">
+                                    #{job.createdAt}
+                                </td>
+                                <td style="font-size:0.75rem;color:#dc3545;">
+                                    #{job.errorMessage}
+                                </td>
+                            </tr>
+                        </c:forEach>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</h:body>
+</html>
